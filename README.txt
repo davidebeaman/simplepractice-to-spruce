@@ -1,6 +1,10 @@
 SimplePractice to Spruce converter
 ==================================
 
+USE IT FROM A LINK
+https://davidebeaman.github.io/simplepractice-to-spruce/
+The link opens the same converter. The CSV you pick is still processed only in your browser and is never uploaded.
+
 HOW TO USE
 1. In SimplePractice, export the client list as CSV (one physician's list or the whole roster).
 2. Double-click "SimplePractice to Spruce.html". It opens in your web browser (Edge, Chrome, Safari, etc.).
