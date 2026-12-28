@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Offline lock: this page cannot load or send anything over the network. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'">
+<title>SimplePractice to Spruce</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d232b; --muted: #5d6773; --line: #dde1e6;
+  --accent: #2f6f6a; --accent-ink: #ffffff; --warn-bg: #fff6e0; --warn-ink: #7a5300;
+  --err-bg: #fde8e8; --err-ink: #8a1f1f; --ok-bg: #e5f3ef; --ok-ink: #1f5a4f; --drop: #eef4f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14181d; --panel: #1c2128; --text: #e6e9ed; --muted: #9aa4b0; --line: #2e353e;
+    --accent: #5fb3a9; --accent-ink: #0d1512; --warn-bg: #3a2f12; --warn-ink: #f3d48a;
+    --err-bg: #3c1c1c; --err-ink: #f4b3b3; --ok-bg: #173229; --ok-ink: #a8dccd; --drop: #1a2a28;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+#drop { border: 2px dashed var(--line); border-radius: 10px; padding: 36px 16px; text-align: center; cursor: pointer; background: var(--drop); }
+#drop.over { border-color: var(--accent); }
+#drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+#drop span { color: var(--muted); }
+button { font: inherit; border-radius: 8px; padding: 10px 18px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 16px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-width: 110px; }
+.stat b { display: block; font-size: 20px; }
+.stat small { color: var(--muted); }
+.msg { border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.msg.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.msg.err { background: var(--err-bg); color: var(--err-ink); }
+.msg.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.msg ul { margin: 6px 0 0; padding-left: 20px; }
+.filters label { margin-right: 14px; white-space: nowrap; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; max-height: 420px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.hidden { display: none; }
+details { color: var(--muted); }
+details summary { cursor: pointer; }
+code { font-family: Consolas, Menlo, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SimplePractice to Spruce</h1>
+  <p class="sub">Converts a SimplePractice client export into a Spruce bulk-contacts import file. Everything runs on this computer; nothing is uploaded.</p>
+
+  <div class="panel">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose SimplePractice CSV files">
+      <strong>Drop SimplePractice CSV file(s) here</strong>
+      <span>or click to choose. Several files are merged into one import.</span>
+    </div>
+    <input type="file" id="picker" accept=".csv,text/csv" multiple class="hidden">
+  </div>
+
+  <div id="results" class="hidden">
+    <div class="panel">
+      <h2>Summary</h2>
+      <div id="stats" class="stats"></div>
+      <div id="filters" class="filters"></div>
+      <div id="messages"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="download">Download Spruce CSV</button>
+        <button id="reset">Start over</button>
+        <span id="fname" style="color:var(--muted)"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Preview</h2>
+      <div class="tablewrap"><table id="preview"></table></div>
+    </div>
+  </div>
+
+  <details>
+    <summary>How tags and fields are mapped</summary>
+    <p>Each patient gets a tag for their <b>Primary clinician</b>: the clinician's first name (David Beaman &rarr; <code>David</code>). Overrides can be set in <code>TAG_OVERRIDES</code> at the top of the script in this file. Patients with no clinician get the tag <code>Unassigned</code> and are listed as warnings.</p>
+    <p>Mapped: name (split into first / middle / last), email, phone, category (<code>patient</code>), tag, and date of birth / sex if the export includes them. Address, insurance and appointment columns are not imported, since the Spruce template has no place for them.</p>
+  </details>
+</main>
+
+<script id="core">
+/* ======================= SETTINGS (safe to edit) ======================= */
+
+// Tag given to each clinician. Keys can be the clinician's full name as
+// SimplePractice shows it, or just their first name (case doesn't matter).
+// Anyone not listed here is tagged with their first name automatically,
+// e.g. "David Beaman" -> "David", "Cara ..." -> "Cara".
+var TAG_OVERRIDES = {
+  "Christopher": "Chris",
+  // "Jane Doe": "Jane",
+};
+
+// Tag used when a patient has no primary clinician.
+var UNASSIGNED_TAG = "Unassigned";
+
+// Spruce phone column. "phone|mobile" lets Spruce treat the number as textable.
+// Change to "phone|home" (the column name in Spruce's sample template) if needed.
+var PHONE_COLUMN = "phone|mobile";
+
+// Category written for every contact.
+var CATEGORY = "patient";
+
+/* ======================================================================= */
+
+// Output columns, in the exact order and spelling of Spruce's template.
+function spruceHeader() {
+  return ["first name", "Middle Name", "Last Name", "Company Name", "Email", "Gender",
+          PHONE_COLUMN, "Birthday", "Category", "Fax", "Tags", "Field|Example Field"];
+}
+
+// ---------- CSV reading ----------
+function decodeBytes(bytes) {
+  // SimplePractice exports UTF-8; fall back to Windows-1252 for files re-saved in Excel.
+  var text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch (e) { text = new TextDecoder("windows-1252").decode(bytes); }
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  return text;
+}
+
+function parseCSV(text) {
+  var rows = [], row = [], field = "", i = 0, q = false, n = text.length;
+  while (i < n) {
+    var c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
+        q = false; i++; continue;
+      }
+      field += c; i++; continue;
+    }
+    if (c === '"') { q = true; i++; continue; }
+    if (c === ",") { row.push(field); field = ""; i++; continue; }
+    if (c === "\r" || c === "\n") {
+      row.push(field); field = ""; rows.push(row); row = [];
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      i++; continue;
+    }
+    field += c; i++;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (v) { return v.trim() !== ""; }); });
+}
+
+// ---------- column lookup ----------
+function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+
+var ALIASES = {
+  client:    ["client", "clientname", "name", "fullname", "patient", "patientname"],
+  first:     ["firstname", "legalfirstname", "first"],
+  middle:    ["middlename", "middle"],
+  last:      ["lastname", "legallastname", "last"],
+  preferred: ["preferredname", "nickname"],
+  clinician: ["primaryclinician", "clinician", "provider", "primaryprovider", "assignedclinician"],
+  phone:     ["phonenumber", "phone", "mobilephone", "mobile", "cellphone", "homephone", "primaryphone"],
+  email:     ["email", "emailaddress", "primaryemail"],
+  dob:       ["dateofbirth", "dob", "birthday", "birthdate"],
+  sex:       ["sex", "gender", "legalsex", "sexassignedatbirth", "genderidentity"],
+  status:    ["status", "clientstatus"],
+  type:      ["clienttype", "type"]
+};
+
+function mapColumns(header) {
+  var idx = {}, normed = header.map(norm);
+  Object.keys(ALIASES).forEach(function (key) {
+    for (var a = 0; a < ALIASES[key].length; a++) {
+      var at = normed.indexOf(ALIASES[key][a]);
+      if (at !== -1) { idx[key] = at; return; }
+    }
+  });
+  return idx;
+}
+
+// ---------- field cleanup ----------
+function toAscii(s) {
+  // Spruce's template is plain ASCII: turn "José" into "Jose", drop anything unconvertible.
+  var out = String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"')
+    .replace(/[‐-―]/g, "-").replace(/ /g, " ");
+  return out.replace(/[^\x20-\x7E]/g, "");
+}
+
+function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
+
+function titleCase(s) {
+  return s.toLowerCase().replace(/(^|[\s\-'])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); });
+}
+
+var SUFFIXES = /^(jr|sr|ii|iii|iv|v|md|do|phd|esq)\.?$/i;
+var PREFIXES = /^(mr|mrs|ms|miss|mx|dr)\.?$/i;
+
+function splitName(full) {
+  var s = clean(full);
+  // Drop nicknames in quotes or parentheses:  Jonathan "Jon" Smith  /  Jonathan (Jon) Smith
+  s = clean(s.replace(/"[^"]*"/g, " ").replace(/\([^)]*\)/g, " "));
+  // "Last, First Middle"
+  var m = s.match(/^([^,]+),\s*(.+)$/);
+  if (m && !SUFFIXES.test(clean(m[2]))) s = clean(m[2]) + " " + clean(m[1]);
+  var parts = s.split(" ").filter(Boolean);
+  while (parts.length > 1 && PREFIXES.test(parts[0])) parts.shift();
+  var suffix = [];
+  while (parts.length > 2 && SUFFIXES.test(parts[parts.length - 1].replace(/,$/, ""))) suffix.unshift(parts.pop());
+  parts = parts.map(function (p) { return p.replace(/,$/, ""); });
+  if (parts.length === 0) return { first: "", middle: "", last: "" };
+  if (parts.length === 1) return { first: parts[0], middle: "", last: "" };
+  var first = parts[0], last = parts[parts.length - 1], middle = parts.slice(1, -1).join(" ");
+  if (suffix.length) last += " " + suffix.join(" ");
+  return { first: first, middle: middle, last: last };
+}
+
+function formatPhone(raw) {
+  var s = clean(raw);
+  if (!s) return { value: "", ok: true };
+  var ext = "";
+  var em = s.match(/\s*(?:x|ext\.?|extension)\s*(\d+)\s*$/i);
+  if (em) { ext = em[1]; s = s.slice(0, em.index); }
+  var d = s.replace(/\D/g, "");
+  if (d.length === 11 && d[0] === "1") d = d.slice(1);
+  if (d.length !== 10) return { value: s, ok: false };
+  return { value: "(" + d.slice(0, 3) + ") " + d.slice(3, 6) + "-" + d.slice(6) + (ext ? " x" + ext : ""), ok: true };
+}
+
+function formatDate(raw) {
+  var s = clean(raw);
+  if (!s) return { value: "", ok: true };
+  var m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2}|\d{4})$/);
+  var y, mo, d;
+  if (m) { mo = +m[1]; d = +m[2]; y = +m[3]; if (m[3].length === 2) y += (y > (new Date().getFullYear() % 100) ? 1900 : 2000); }
+  else if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else return { value: s, ok: false };
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return { value: s, ok: false };
+  return { value: (mo < 10 ? "0" : "") + mo + "/" + (d < 10 ? "0" : "") + d + "/" + y, ok: true };
+}
+
+function formatSex(raw) {
+  var s = norm(raw);
+  if (s === "m" || s === "male" || s === "man") return "male";
+  if (s === "f" || s === "female" || s === "woman") return "female";
+  return "";
+}
+
+function clinicianTag(name) {
+  var n = clean(name);
+  if (!n) return "";
+  var p = splitName(n), keys = Object.keys(TAG_OVERRIDES);
+  for (var k = 0; k < keys.length; k++) if (norm(keys[k]) === norm(n)) return toAscii(TAG_OVERRIDES[keys[k]]);
+  for (k = 0; k < keys.length; k++) if (norm(keys[k]) === norm(p.first)) return toAscii(TAG_OVERRIDES[keys[k]]);
+  return toAscii(titleCase(p.first || n)).replace(/,/g, "");
+}
+
+// ---------- conversion ----------
+// files: [{ name, text }]. Returns { rows, statuses, warnings, errors, ... }.
+function convert(files) {
+  var out = [], errors = [], warnings = [], seen = {}, statuses = {};
+  var dupes = 0, ascii = 0;
+  var noTag = [], badPhone = [], noContact = [], badDate = [], unnamed = 0;
+
+  files.forEach(function (f) {
+    var rows = parseCSV(f.text);
+    if (!rows.length) { errors.push(f.name + ": file is empty."); return; }
+    var header = rows[0], col = mapColumns(header);
+    if (col.client === undefined && col.first === undefined) {
+      errors.push(f.name + ": no \"Client\" (or First/Last name) column found. Is this a SimplePractice client export? Columns seen: " + header.join(", "));
+      return;
+    }
+    if (col.clinician === undefined) warnings.push(f.name + ": no \"Primary clinician\" column, so every patient here is tagged \"" + UNASSIGNED_TAG + "\".");
+
+    for (var r = 1; r < rows.length; r++) {
+      var row = rows[r];
+      var get = function (key) { return col[key] === undefined ? "" : clean(row[col[key]]); };
+      var before = row.join("");
+      var name;
+      if (col.first !== undefined && get("first")) name = { first: get("first"), middle: get("middle"), last: get("last") };
+      else name = splitName(get("client"));
+      name = { first: toAscii(name.first), middle: toAscii(name.middle), last: toAscii(name.last) };
+      var label = clean(name.first + " " + name.last) || ("row " + (r + 1) + " of " + f.name);
+      if (!name.first && !name.last) { unnamed++; continue; }
+
+      var phone = formatPhone(get("phone"));
+      if (!phone.ok) badPhone.push(label + " (" + phone.value + ")");
+      var email = toAscii(get("email")).toLowerCase().replace(/\s/g, "");
+      if (!phone.value && !email) noContact.push(label);
+      var dob = formatDate(get("dob"));
+      if (!dob.ok) badDate.push(label + " (" + dob.value + ")");
+
+      var tags = [];
+      get("clinician").split(/\s*[;&]\s*|\s+and\s+/i).forEach(function (c) {
+        var t = clinicianTag(c);
+        if (t && tags.indexOf(t) === -1) tags.push(t);
+      });
+      if (!tags.length) tags.push(UNASSIGNED_TAG);
+
+      var status = get("status") || "(blank)";
+      if (/[^\x00-\x7E]/.test(before)) ascii++;
+
+      var rec = {
+        status: status,
+        cells: [name.first, name.middle, name.last, "", email, formatSex(get("sex")),
+                phone.value, dob.value, CATEGORY, "", tags.join(","), ""]
+      };
+      var key = norm(name.first + name.last) + "|" + phone.value.replace(/\D/g, "") + "|" + email;
+      if (seen[key]) {
+        // Same person in two files (e.g. physician list + full roster): merge tags, keep one row.
+        var prev = seen[key], merged = prev.cells[10].split(",");
+        tags.forEach(function (t) { if (merged.indexOf(t) === -1) merged.push(t); });
+        if (merged.length > 1) merged = merged.filter(function (t) { return t !== UNASSIGNED_TAG; });
+        prev.cells[10] = merged.join(",");
+        dupes++; continue;
+      }
+      seen[key] = rec;
+      statuses[status] = (statuses[status] || 0) + 1;
+      out.push(rec);
+    }
+  });
+
+  out.forEach(function (r) { if (r.cells[10] === UNASSIGNED_TAG) noTag.push(clean(r.cells[0] + " " + r.cells[2])); });
+  function list(title, arr) { if (arr.length) warnings.push({ title: title, items: arr }); }
+  list(noTag.length + " patient(s) have no primary clinician and were tagged \"" + UNASSIGNED_TAG + "\":", noTag);
+  list(badPhone.length + " phone number(s) aren't 10-digit US numbers and were kept as-is:", badPhone);
+  list(noContact.length + " patient(s) have neither phone nor email:", noContact);
+  list(badDate.length + " birthday(s) couldn't be read and were kept as-is:", badDate);
+  if (unnamed) warnings.push(unnamed + " row(s) had no name and were skipped.");
+  if (dupes) warnings.push(dupes + " duplicate row(s) were merged (same name, phone and email).");
+  if (ascii) warnings.push(ascii + " row(s) contained accented or special characters, converted to plain ASCII to match Spruce's template (e.g. José → Jose).");
+
+  return { rows: out, statuses: statuses, warnings: warnings, errors: errors };
+}
+
+// ---------- CSV writing: ASCII, CRLF, no trailing newline (same as the template) ----------
+function csvField(v) {
+  v = String(v == null ? "" : v);
+  return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+
+function toSpruceCSV(rows) {
+  var lines = [spruceHeader().map(csvField).join(",")];
+  rows.forEach(function (r) { lines.push(r.cells.map(csvField).join(",")); });
+  return lines.join("\r\n");
+}
+
+function asciiBytes(s) {
+  var b = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); b[i] = c < 128 ? c : 63; }
+  return b;
+}
+
+if (typeof module !== "undefined") module.exports = { convert: convert, toSpruceCSV: toSpruceCSV, splitName: splitName, formatPhone: formatPhone, formatDate: formatDate, clinicianTag: clinicianTag, asciiBytes: asciiBytes, decodeBytes: decodeBytes };
+</script>
+
+<script>
+(function () {
+  var drop = document.getElementById("drop"), picker = document.getElementById("picker");
+  var results = document.getElementById("results"), state = null, sourceNames = [];
+
+  drop.addEventListener("click", function () { picker.click(); });
+  drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); } });
+  picker.addEventListener("change", function () { handle(picker.files); picker.value = ""; });
+  ["dragenter", "dragover"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+  drop.addEventListener("drop", function (e) { handle(e.dataTransfer.files); });
+  // Dropping a file anywhere else on the page shouldn't open it in the browser.
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); if (e.target !== drop && !drop.contains(e.target)) handle(e.dataTransfer.files); });
+
+  function handle(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    Promise.all(files.map(function (f) {
+      return f.arrayBuffer().then(function (buf) { return { name: f.name, text: decodeBytes(new Uint8Array(buf)) }; });
+    })).then(function (loaded) {
+      sourceNames = loaded.map(function (f) { return f.name; });
+      state = convert(loaded);
+      state.include = {};
+      Object.keys(state.statuses).forEach(function (s) { state.include[s] = true; });
+      render();
+    });
+  }
+
+  function selected() { return state.rows.filter(function (r) { return state.include[r.status]; }); }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function render() {
+    results.classList.remove("hidden");
+    var rows = selected(), byTag = {};
+    rows.forEach(function (r) { r.cells[10].split(",").forEach(function (t) { byTag[t] = (byTag[t] || 0) + 1; }); });
+
+    var html = '<div class="stat"><b>' + rows.length + '</b><small>contacts to import</small></div>';
+    Object.keys(byTag).sort().forEach(function (t) { html += '<div class="stat"><b>' + byTag[t] + '</b><small>tag: ' + esc(t) + '</small></div>'; });
+    document.getElementById("stats").innerHTML = html;
+
+    var statusKeys = Object.keys(state.statuses);
+    var f = document.getElementById("filters");
+    if (statusKeys.length > 1) {
+      f.innerHTML = "<b>Include status:</b> " + statusKeys.map(function (s, i) {
+        return '<label><input type="checkbox" data-s="' + esc(s) + '"' + (state.include[s] ? " checked" : "") + "> " + esc(s) + " (" + state.statuses[s] + ")</label>";
+      }).join("");
+      f.querySelectorAll("input").forEach(function (cb) {
+        cb.addEventListener("change", function () { state.include[cb.getAttribute("data-s")] = cb.checked; render(); });
+      });
+    } else f.innerHTML = "";
+
+    var m = "";
+    state.errors.forEach(function (e) { m += '<div class="msg err">' + esc(e) + "</div>"; });
+    state.warnings.forEach(function (w) {
+      if (typeof w === "string") m += '<div class="msg warn">' + esc(w) + "</div>";
+      else m += '<div class="msg warn">' + esc(w.title) + "<ul>" + w.items.slice(0, 50).map(function (i) { return "<li>" + esc(i) + "</li>"; }).join("") +
+        (w.items.length > 50 ? "<li>&hellip;and " + (w.items.length - 50) + " more</li>" : "") + "</ul></div>";
+    });
+    if (!state.errors.length && !state.warnings.length) m = '<div class="msg ok">No problems found.</div>';
+    document.getElementById("messages").innerHTML = m;
+
+    var head = spruceHeader();
+    var t = "<thead><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>";
+    rows.slice(0, 200).forEach(function (r) { t += "<tr>" + r.cells.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; });
+    if (rows.length > 200) t += '<tr><td colspan="' + head.length + '">&hellip;' + (rows.length - 200) + " more rows in the download</td></tr>";
+    document.getElementById("preview").innerHTML = t + "</tbody>";
+
+    document.getElementById("download").disabled = rows.length === 0;
+    document.getElementById("fname").textContent = rows.length ? outName() : "";
+  }
+
+  function outName() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    var stamp = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes());
+    var base = sourceNames.length === 1 ? sourceNames[0].replace(/\.csv$/i, "").replace(/[^\w\- ]+/g, "").trim() : "combined";
+    return "spruce_import_" + base.replace(/\s+/g, "_") + "_" + stamp + ".csv";
+  }
+
+  document.getElementById("download").addEventListener("click", function () {
+    var blob = new Blob([asciiBytes(toSpruceCSV(selected()))], { type: "text/csv" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = outName();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  });
+
+  document.getElementById("reset").addEventListener("click", function () {
+    state = null; results.classList.add("hidden");
+  });
+})();
+</script>
+</body>
+</html>

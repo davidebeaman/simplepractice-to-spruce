@@ -1,0 +1,2 @@
+first name,Middle Name,Last Name,Company Name,Email,Gender,phone|home,Birthday,Category,Fax,Tags,Field|Example Field
+John,,Doe,,jon@example.com,male,(206) 555-1212,12/20/1986,patient,206-555-2323,"TagA,TagB,TagC","The phrase after ""Field|"" is the name of the custom field, which in this case is ""Example Field"". And this is the value of the custom field."

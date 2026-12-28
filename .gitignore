@@ -1,0 +1,8 @@
+# Never commit patient data. Ignore all exports and spreadsheets...
+*.[cC][sS][vV]
+*.[xX][lL][sS]
+*.[xX][lL][sS][xX]
+*.[tT][sS][vV]
+*.[zZ][iI][pP]
+# ...except Spruce's blank sample template.
+!spruce_bulk_contacts_import_template.csv
